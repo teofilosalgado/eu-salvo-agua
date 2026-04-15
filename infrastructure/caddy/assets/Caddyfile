@@ -1,0 +1,44 @@
+localhost {
+    # Gera o certificado HTTPS autoassinado automaticamente
+    tls internal
+
+    # Raiz padrão para servir arquivos estáticos (equivalente ao location /)
+    root * /var/www/html
+    file_server
+
+    # --------------------------------------------------
+    # n8n
+    # --------------------------------------------------
+    redir /n8n /n8n/
+    
+    handle_path /n8n/* {
+        # O Caddy já lida com WebSockets nativamente, sem precisar de diretivas extras
+        reverse_proxy 127.0.0.1:5678
+    }
+
+    # --------------------------------------------------
+    # QGIS Server
+    # --------------------------------------------------
+    handle /catalog* {
+        reverse_proxy 127.0.0.1:9993 {
+            transport fastcgi {
+                env SCRIPT_FILENAME /usr/lib/cgi-bin/qgis_mapserv.fcgi
+            }
+        }
+    }
+
+    # Captura o nome do projeto usando regex
+    @ogc path_regexp ogc ^/ogc/(.*)$
+    
+    handle @ogc {
+        # Reescreve a URL injetando o caminho do arquivo .qgz
+        rewrite * /qgis/qgis_mapserv.fcgi?map=/io/data/{re.ogc.1}/{re.ogc.1}.qgz&{query}
+        
+        # Envia para o QGIS via FastCGI
+        reverse_proxy 127.0.0.1:9993 {
+            transport fastcgi {
+                root /var/www/data
+            }
+        }
+    }
+}
